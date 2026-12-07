@@ -1045,10 +1045,24 @@ existed.
    actual balance on each day, replaying every deposit and withdrawal, credited monthly.
 
 Interest is `type: 'savings_interest'`, `direction: 'in'`, and — like `credit_card_spend` — it does
-**not** touch the personal cash balance: it is the bank's money moving inside the pot. A
-hand-overridden interest payment carries no `sourceType`, the same "hand-set beats generated"
-convention as every other override. `SavingsPot.interestDestination` can route it elsewhere, which
-is the only case where a `Transaction.location` is `'savings'`.
+**not** touch the personal cash balance: it is the bank's money moving inside the pot.
+`SavingsPot.interestDestination` can route it elsewhere, which is the only case where a
+`Transaction.location` is `'savings'`.
+
+**Editing an interest payment.** `overrideSavingsInterest` edits the stored payment for that date
+when one exists (matched by `isStoredInterestFor`, whatever its `sourceType`), and otherwise writes
+an entry in `SavingsPot.interestOverrides` for a payment not yet due. The generator gives an
+overridden payment the same `sourceType: 'savings_pot'` and `sourceId` as a computed one, so it is
+stored once, as `auto:savings_pot:<pot>:<date>`, when its date arrives. It also skips any crediting
+period that already has a stored payment on any day inside it, the same day included.
+
+> 🚨 **An overridden payment with no `sourceType` is stored again on every auto-clear pass.**
+> `dedupeKey` returns `null` for it, so auto-clear never recognises the stored copy; and auto-clear
+> runs on every data change, so each copy triggers the next, without end, while the original
+> payment stays beside them. `removeDuplicatedInterestOverrides` (run by `autoClearDuePayments`)
+> removes copies already stored: for a date with an override and more than one stored payment it
+> keeps the auto-cleared row at the override's amount and removes only source-less rows of exactly
+> that amount. `verify-savings-interest-override-once.ts`.
 
 ### The Coin Jar's restrictions
 

@@ -1528,6 +1528,19 @@ that reorders JSX moves the phone too. 🚨 `SwipeToDelete` must not take pointe
 - `verify-future-cleared-row.ts`, on `finance-ledger-backup-2026-11-14-mum.json`, with a control
   that reproduces the gap. `TECHNICAL.md` §10 in both live apps.
 
+### 1.42 Every generated row auto-clear stores needs a dedupe key (2026-12-07)
+
+- **Auto-clear stores a generated row unless `dedupeKey` finds it already stored.** A row the
+  generator emits with no `sourceType`/`sourceId` (and not a salary or card minimum) has key `null`,
+  so it is stored again on every pass. Auto-clear runs on every data change, so the loop does not
+  stop on its own.
+- This is how editing a savings interest payment added copies of the new amount without end. An
+  overridden interest payment now keeps `sourceType: 'savings_pot'`; editing a stored payment edits
+  that row; and the generator skips a period with a stored payment on any day, the same day included.
+- Copies already stored are removed by `removeDuplicatedInterestOverrides` in
+  `autoClearDuePayments`, which returns the same reference when there is nothing to remove.
+- `verify-savings-interest-override-once.ts`; `TECHNICAL.md` §19 "Savings interest".
+
 ## 2. The credit-card engine is the single most fragile area
 
 **One reported symptom — "balance never reaches zero" — took five separate fixes**, each a

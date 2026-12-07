@@ -74,7 +74,10 @@ check('Interest rows default to crediting the SAME pot, location: savings (not p
 const overriddenPot: SavingsPot = { ...basePot, interestOverrides: [{ date: '2026-02-01', amount: 12.34 }] }
 const overriddenRows = generateSavingsInterestTransactions(overriddenPot, [], new Date('2026-01-01'), new Date('2026-03-01'))
 check('An overridden interest payment uses the manual figure, not the computed one', overriddenRows[0].amount, 12.34)
-check('An overridden row carries no sourceType (hand-set beats generated, same convention as everywhere else)', overriddenRows[0].sourceType, undefined)
+// An overridden row keeps the pot as its source: with none, dedupeKey cannot
+// recognise it once stored and autoClear stores it again on every pass
+// (verify-savings-interest-override-once.ts).
+check('An overridden row keeps sourceType savings_pot, so it is stored once', [overriddenRows[0].sourceType, overriddenRows[0].sourceId], ['savings_pot', basePot.id])
 
 // ---- 5. Daily-accrual method — a mid-period deposit earns from its own date, not from the start of the month ----
 const dailyPot: SavingsPot = { ...basePot, id: 'pot-2', interestMethod: { type: 'daily_accrual_monthly_credited', aer: 4.8 } }
