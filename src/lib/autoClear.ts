@@ -30,7 +30,7 @@ import { generateLoanPaymentTransactions, resolveRecurringOverpaymentSource, sch
 import { generateMinimumPaymentTransactions } from './creditCards'
 import { computeNetPayForPeriod, generateSalaryTransactions } from './salaryLedger'
 import { resolvePensionOccurrenceAmount, generatePensionTransactions } from './pensionLedger'
-import { generateSavingsDepositTransactions, generateSavingsInterestTransactions, generateSavingsWithdrawalTransactions, resolveSavingsPotDepositOccurrenceAmount } from './savingsPotLedger'
+import { generateSavingsDepositTransactions, generateSavingsInterestTransactions, generateSavingsWithdrawalTransactions, isStoredInterestFor, resolveSavingsPotDepositOccurrenceAmount } from './savingsPotLedger'
 import { generatePotDepositTransactions, generatePotOutgoingTransactions, resolvePotDepositOccurrenceAmount } from './potLedger'
 import { dedupeKey } from './projection'
 import { toLocalIsoDate, parseLocalDate } from './date'
@@ -493,6 +493,43 @@ export function reopenFutureClearedRows(data: AppDataV2, asOfIso: string): AppDa
   return { ...data, transactions: data.transactions.map((t) => (t.status === 'cleared' && t.date > asOfIso ? { ...t, status: 'pending' } : t)) }
 }
 
+/**
+ * Removes the copies of an edited savings interest payment that the old
+ * engine stored on every pass. An interest override used to be generated
+ * with no sourceType/sourceId, so dedupeKey returned null for it and every
+ * autoClear pass stored it again under a fresh random id, without end; the
+ * payment it was meant to replace was left untouched beside them.
+ *
+ * Only rows that bug can have made are touched: for a pot and a date with an
+ * entry in interestOverrides and more than one stored interest payment, one
+ * row is kept (the auto-cleared one when present) and given the override's
+ * amount, and the others are removed only if they have no source and carry
+ * exactly that amount. Returns the same `data` when there is nothing to do.
+ */
+export function removeDuplicatedInterestOverrides(data: AppDataV2): AppDataV2 {
+  const removeIds = new Set<string>()
+  const setAmount = new Map<string, number>()
+  for (const pot of data.savingsPots ?? []) {
+    for (const override of pot.interestOverrides ?? []) {
+      const rows = data.transactions.filter((t) => t.date === override.date && isStoredInterestFor(t, pot.id))
+      if (rows.length < 2) continue
+      const keep = rows.find((t) => t.id.startsWith('auto:')) ?? rows[0]
+      for (const t of rows) {
+        if (t.id === keep.id) continue
+        if (t.sourceType === undefined && t.amount === override.amount) removeIds.add(t.id)
+      }
+      if (keep.amount !== override.amount && rows.some((t) => removeIds.has(t.id))) setAmount.set(keep.id, override.amount)
+    }
+  }
+  if (removeIds.size === 0 && setAmount.size === 0) return data
+  return {
+    ...data,
+    transactions: data.transactions
+      .filter((t) => !removeIds.has(t.id))
+      .map((t) => (setAmount.has(t.id) ? { ...t, amount: setAmount.get(t.id)! } : t)),
+  }
+}
+
 export function autoClearDuePayments(data: AppDataV2, asOf: Date = new Date()): AppDataV2 {
   const asOfIso = toLocalIsoDate(asOf)
   let result = data
@@ -506,6 +543,12 @@ export function autoClearDuePayments(data: AppDataV2, asOf: Date = new Date()): 
   )
   if (reconciled !== data) {
     result = reconciled
+    changed = true
+  }
+
+  const deduplicated = removeDuplicatedInterestOverrides(result)
+  if (deduplicated !== result) {
+    result = deduplicated
     changed = true
   }
 

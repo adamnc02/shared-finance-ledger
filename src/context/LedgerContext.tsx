@@ -33,6 +33,7 @@ import { applyOpeningEdit } from '../lib/openingBalance'
 import { recordCreditCardSpend, recordCreditCardLumpPayment, pickNextSharedCardColor } from '../lib/creditCards'
 import { applyLoanOverpayment, settleLoan, calibrateLoanFromStatementLines, reassignLoanRecurringOverpaymentTransactions, type CalibrationResult } from '../lib/ledgerLoans'
 import { autoClearDuePayments, reopenIfRedatedToFuture } from '../lib/autoClear'
+import { isStoredInterestFor } from '../lib/savingsPotLedger'
 import { applyTemplateScheduleChange, type TemplateSchedule } from '../lib/schedule'
 import { applyPensionScheduleChange, type PensionSchedule } from '../lib/pensionLedger'
 import { applyLoanStartDateChange, applyRecurringOverpaymentStartDateChange } from '../lib/ledgerLoans'
@@ -1133,12 +1134,15 @@ function LedgerDataProvider({ children, store, initialData }: { children: ReactN
     logTransfer({ type: 'savings', savingsPotId: potId }, { type: 'personal' }, amount, date, note || pot.name)
   }
   // Same "materialized real row wins, else write an override" shape as
-  // updateCreditCardMinimumCharge above.
+  // updateCreditCardMinimumCharge above. The stored row is matched whatever
+  // its source: an auto-cleared payment carries sourceType 'savings_pot', and
+  // writing an override beside it instead of editing it leaves the old amount
+  // in place.
   const overrideSavingsInterest: LedgerContextValue['overrideSavingsInterest'] = (potId, date, amount) => {
     setDataState((prev) => {
       const pot = prev.savingsPots.find((p) => p.id === potId)
       if (!pot) return prev
-      const existing = prev.transactions.find((t) => t.savingsPotId === potId && t.type === 'savings_interest' && t.date === date && !t.sourceType)
+      const existing = prev.transactions.find((t) => t.date === date && isStoredInterestFor(t, potId))
       if (existing) {
         return { ...prev, transactions: prev.transactions.map((t) => (t.id === existing.id ? { ...t, amount } : t)) }
       }

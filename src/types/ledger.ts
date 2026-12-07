@@ -101,9 +101,10 @@ export type TransactionType =
   // money moving inside the pot, not cash from the current account.
   // Only ever shown on the pot's own ledger, always as a positive/green
   // line. savingsPotId required, sourceType 'savings_pot' + sourceId for
-  // a generated one; a manually-overridden interest payment (see
-  // SavingsPot.interestOverrides) carries no sourceType, same "hand-set
-  // beats generated" convention as every other override in this app.
+  // a generated one, including one whose amount comes from
+  // SavingsPot.interestOverrides: without a source, dedupeKey cannot
+  // recognise the stored row and autoClear stores it again on every pass.
+  // Rows stored before that rule may still have no sourceType.
   | 'savings_interest'
   // ── Joint account deposit/withdrawal (Adam-specified, 2026-09-03) ────
   // Hand-logged only, from the Transactions page's "Joint" pill — nothing
